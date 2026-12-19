@@ -1,22 +1,55 @@
-      - name: Configure CMake
+name: Build extract_tickets
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Build configuration"
+        required: true
+        default: Release
+        type: choice
+        options:
+          - Release
+          - Debug
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure tools CMake
         shell: pwsh
         run: |
-          $cmakeFile = Get-ChildItem -Recurse -Filter CMakeLists.txt | Select-Object -First 1
-          if (-not $cmakeFile) { throw "CMakeLists.txt not found" }
-          $srcDir = $cmakeFile.Directory.FullName
-          $buildDir = Join-Path $srcDir "build"
-          "SRC_DIR=$srcDir" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "BUILD_DIR=$buildDir" | Out-File -FilePath $env:GITHUB_ENV -Append
-          cmake -S "$srcDir" -B "$buildDir" -A x64
+          $toolsCmake = Get-ChildItem -Recurse -Filter CMakeLists.txt |
+            Where-Object { $_.FullName -match '[/\\]tools[/\\]CMakeLists\.txt$' } |
+            Select-Object -First 1
+          if (-not $toolsCmake) { throw "tools/CMakeLists.txt not found" }
+          $toolsDir = $toolsCmake.Directory.FullName
+          $toolsBuildDir = Join-Path $toolsDir "build-ci"
+          Write-Host "Using tools dir: $toolsDir"
+          "TOOLS_DIR=$toolsDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TOOLS_BUILD_DIR=$toolsBuildDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          cmake -S "$toolsDir" -B "$toolsBuildDir" -A x64
 
       - name: Build extract_tickets
         shell: pwsh
         run: |
-          cmake --build "$env:BUILD_DIR" --config ${{ inputs.config }} --target extract_tickets
+          cmake --build "$env:TOOLS_BUILD_DIR" --config ${{ inputs.config }} --target extract_tickets
 
       - name: Collect binaries
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Get-ChildItem -Path "$env:BUILD_DIR" -Recurse -Include extract_tickets.exe,extract_tickets.pdb |
+          Get-ChildItem -Path "$env:TOOLS_BUILD_DIR" -Recurse -Include extract_tickets.exe,extract_tickets.pdb |
             Copy-Item -Destination out -Force
+          Get-ChildItem out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extract_tickets-${{ inputs.config }}
+          path: out/*
