@@ -1,0 +1,41 @@
+name: Build extract_tickets
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Build configuration"
+        required: true
+        default: Release
+        type: choice
+        options:
+          - Release
+          - Debug
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        run: cmake -B build -A x64
+
+      - name: Build extract_tickets
+        run: cmake --build build --config ${{ inputs.config }} --target extract_tickets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extract_tickets-${{ inputs.config }}
+          path: |
+            build/tools/${{ inputs.config }}/extract_tickets.exe
+            build/tools/${{ inputs.config }}/extract_tickets.pdb
