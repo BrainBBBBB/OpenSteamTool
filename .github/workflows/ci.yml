@@ -1,40 +1,41 @@
-name: CI
+name: Build extract_tickets
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-
-# Cancel previous runs on the same PR / branch when new commits arrive.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Build configuration"
+        required: true
+        default: Release
+        type: choice
+        options:
+          - Release
+          - Debug
 
 jobs:
   build:
-    name: Build (${{ matrix.config }})
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        config: [Release, Debug]
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
-      - name: Configure
-        run: cmake -S src -B build -G "Ninja Multi-Config"
+      - name: Configure CMake
+        run: cmake -B build -A x64
 
-      - name: Build ${{ matrix.config }}
-        run: cmake --build build --config ${{ matrix.config }}
+      - name: Build extract_tickets
+        run: cmake --build build --config ${{ inputs.config }} --target extract_tickets
 
-      - name: Upload artifacts
-        if: success()
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenSteamTool-${{ matrix.config }}-pr${{ github.event.pull_request.number || github.run_number }}
-          path: build/${{ matrix.config }}/
-          retention-days: 7
+          name: extract_tickets-${{ inputs.config }}
+          path: |
+            build/tools/${{ inputs.config }}/extract_tickets.exe
+            build/tools/${{ inputs.config }}/extract_tickets.pdb
